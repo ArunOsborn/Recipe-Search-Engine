@@ -1,2 +1,7 @@
 indexes/
 /websites
+__pycache__/
+.pytest_cache/
+/import-candidates/
+/import-cache/
+/import-work/

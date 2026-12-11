@@ -25,6 +25,8 @@ import random
 
 import matplotlib.pyplot as plt
 import numpy as np
+from dataclasses import asdict
+from recipe_importer import extract_candidate_from_soup
 
 HEADERS = {
     "User-Agent": (
@@ -146,7 +148,7 @@ def _extract_text_from_jsonld(soup) -> str:
     return ""
 
 
-def extract_recipe_metadata(soup, url=None):
+def extract_recipe_metadata_legacy(soup, url=None):
     """Extract structured recipe metadata from a page.
 
     Returns a dict with keys: preparation_time (minutes), cooking_time (minutes),
@@ -364,6 +366,30 @@ def extract_recipe_metadata(soup, url=None):
     return meta
 
 
+def extract_recipe_metadata(soup, url=None):
+    """Return the search index metadata plus the richer importer fields."""
+    legacy = extract_recipe_metadata_legacy(soup, url)
+    try:
+        candidate = asdict(extract_candidate_from_soup(
+            soup, source_url=url or "", source=url or "indexed HTML"
+        ))
+    except ValueError:
+        candidate = None
+    if candidate:
+        return {
+            **legacy,
+            "name": candidate["name"],
+            "ingredients": candidate["ingredients"],
+            "instructions": [step["instruction"] for step in candidate["steps"]],
+            "story": candidate["story"],
+            "author_name": candidate["authorName"],
+            "images": candidate["images"],
+            "link": candidate["sourceUrl"] or url or "",
+            "warnings": candidate["warnings"],
+        }
+    return legacy
+
+
 def processSoup(soup, scrapeForDomain="", maxScrapeDepth=0, base_url=None, visited=None, source_name=None, useCache=True) -> list:
     # Attempts to get the most relevant starting point to search through
     if soup.find("main"):
@@ -516,7 +542,7 @@ def generateIndexes(useCache=True):
     for file in os.listdir(folder_name):
         file_path = os.path.join(folder_name, file)
         with open(file_path, "r", encoding="utf8") as f:
-            entries = processFile(f, scrapeForDomain="https://www.hellofresh.co.uk", maxScrapeDepth=2, useCache=useCache)
+            entries = processFile(f, scrapeForDomain="www.hellofresh.co.uk", maxScrapeDepth=2, useCache=useCache)
 
         # entries is a list of {file: str, tokens: list}
         for entry in entries:
